@@ -79,7 +79,7 @@ const OVERPASS_URLS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
 ];
-const OVERPASS_TIMEOUT = 20000; // limit na jeden server (ms)
+const OVERPASS_TIMEOUT = 30000; // limit na jeden server (ms) – víc než [timeout:25] v dotazu
 const COURTS_RADIUS_M = 20000; // hledáme do 20 km
 
 // Dotaz v jazyce Overpass QL: tenisové kurty (pitch), sportovní areály a haly v okruhu.
