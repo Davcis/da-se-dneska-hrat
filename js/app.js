@@ -123,6 +123,11 @@ function stateBox(type, text) {
   return box;
 }
 
+// Nadpis obrazovky s krátkým popisem
+function pageHeader(title, text) {
+  return el('header', { class: 'stack stack-sm' }, el('h1', {}, title), el('p', { class: 'lead' }, text));
+}
+
 // Nahradí obsah prvku a převede ikony.
 function fill(target, ...nodes) {
   target.replaceChildren(...nodes.flat().filter(Boolean));
@@ -148,14 +153,12 @@ function renderPlaces() {
     runSearch(input.value.trim(), results, () => renderFavorites(favoritesBox));
   });
 
-  fill(view,
-    el('h1', {}, 'Moje místa'),
-    el('p', { class: 'lead' }, 'Najdi město a ulož si ho. Štítek ukáže, jestli se dá právě teď hrát venku.'),
-    form,
-    results,
-    el('h2', {}, 'Uložená místa'),
-    favoritesBox,
-  );
+  // Na mobilu pod sebou, na desktopu hledání vlevo (5/12) a uložená místa vpravo (7/12)
+  fill(view, el('div', { class: 'stack stack-lg' },
+    pageHeader('Moje místa', 'Najdi město a ulož si ho. Štítek ukáže, jestli se dá právě teď hrát venku.'),
+    el('div', { class: 'grid' },
+      el('section', { class: 'col-lg-5 stack' }, el('h2', {}, 'Hledat město'), form, results),
+      el('section', { class: 'col-lg-7 stack' }, el('h2', {}, 'Uložená místa'), favoritesBox))));
   renderFavorites(favoritesBox);
 }
 
@@ -295,16 +298,17 @@ async function renderDetail(id) {
     return;
   }
 
-  const forecastBox = el('section', {}, stateBox('loading', 'Načítám předpověď…'));
-  fill(view,
-    backLink(),
-    el('div', { class: 'detail-head' },
-      el('div', {},
-        el('h1', {}, place.name),
-        el('p', { class: 'muted small' }, place.region)),
-      favoriteToggle(place)),
-    forecastBox,
-  );
+  // Na desktopu předpověď vlevo (7/12) a kurty vpravo (5/12)
+  const forecastBox = el('section', { class: 'col-lg-7 stack' }, stateBox('loading', 'Načítám předpověď…'));
+  fill(view, el('div', { class: 'stack stack-lg' },
+    el('div', { class: 'stack stack-sm' },
+      backLink(),
+      el('div', { class: 'detail-head' },
+        el('div', {},
+          el('h1', {}, place.name),
+          el('p', { class: 'muted' }, place.region)),
+        favoriteToggle(place))),
+    el('div', { class: 'grid' }, forecastBox)));
 
   const { entry, error } = await loadForecast(place);
   if (!entry) {
@@ -361,7 +365,7 @@ function renderForecast(target, entry, error) {
   }
 
   // Výběr dne – čipy; po kliknutí se překreslí jen tabulka hodin
-  const hoursBox = el('div', {});
+  const hoursBox = el('div', { class: 'stack stack-sm' });
   const dayButtons = days.map((day, i) => {
     const best = bestLabel(day.hours);
     const button = el('button', { class: 'day', type: 'button', 'aria-pressed': i === 0 ? 'true' : 'false' },
@@ -418,7 +422,7 @@ function shortDate(date) {
 
 function hoursTable(hours, now) {
   const head = (iconName, text) => el('th', { scope: 'col', title: text }, icon(iconName), el('span', { class: 'sr-only' }, text));
-  return el('div', {},
+  return [
     el('table', { class: 'hours' },
       el('thead', {}, el('tr', {},
         el('th', { scope: 'col' }, 'Čas'),
@@ -434,7 +438,8 @@ function hoursTable(hours, now) {
         el('td', {}, formatNumber(h.precip, 1)),
         el('td', {}, `${formatNumber(h.prob)} %`),
         el('td', {}, formatNumber(h.wind)))))),
-    el('p', { class: 'muted small' }, 'Teplota °C · srážky mm · pravděpodobnost srážek % · vítr km/h'));
+    el('p', { class: 'muted small' }, 'Teplota °C · srážky mm · pravděpodobnost srážek % · vítr km/h'),
+  ];
 }
 
 /* =========================================================
@@ -444,25 +449,28 @@ function hoursTable(hours, now) {
 function renderDiary() {
   const matches = getMatches();
   const form = matchForm();
-  fill(view,
-    el('h1', {}, 'Deník zápasů'),
-    el('p', { class: 'lead' }, 'Zapisuj si zápasy a sleduj, na jakém povrchu se ti daří.'),
-    statsSection(matches),
-    el('details', { class: 'add-match', open: matches.length === 0 },
-      el('summary', {}, icon('plus'), 'Přidat zápas'),
-      form),
-    el('h2', {}, 'Odehrané zápasy'),
-    matches.length === 0
-      ? stateBox('empty', 'Zatím tu nejsou žádné zápasy. Přidej první pomocí formuláře výše.')
-      : el('ul', { class: 'list' }, sortMatches(matches).map(matchItem)),
-  );
+  // Na desktopu bilance a formulář vlevo (5/12), seznam zápasů vpravo (7/12)
+  fill(view, el('div', { class: 'stack stack-lg' },
+    pageHeader('Deník zápasů', 'Zapisuj si zápasy a sleduj, na jakém povrchu se ti daří.'),
+    el('div', { class: 'grid' },
+      el('section', { class: 'col-lg-5 stack' },
+        el('h2', {}, 'Bilance'),
+        statsSection(matches),
+        el('details', { class: 'add-match', open: matches.length === 0 },
+          el('summary', {}, icon('plus'), 'Přidat zápas'),
+          form)),
+      el('section', { class: 'col-lg-7 stack' },
+        el('h2', {}, 'Odehrané zápasy'),
+        matches.length === 0
+          ? stateBox('empty', 'Zatím tu nejsou žádné zápasy. Přidej první pomocí formuláře.')
+          : el('ul', { class: 'list' }, sortMatches(matches).map(matchItem))))));
 }
 
 function statsSection(matches) {
   const { overall, bySurface } = computeStats(matches);
   const stat = (value, label) => el('div', { class: 'stat' },
     el('div', { class: 'stat-value' }, value), el('div', { class: 'stat-label' }, label));
-  return el('section', { 'aria-label': 'Bilance' },
+  return el('div', { class: 'stack stack-sm' },
     el('div', { class: 'stats' },
       stat(overall.wins, 'Výhry'),
       stat(overall.losses, 'Prohry'),
@@ -543,7 +551,7 @@ function matchForm() {
     refreshIcons();
   });
 
-  const form = el('form', { novalidate: true },
+  const form = el('form', { class: 'stack', novalidate: true },
     el('div', { class: 'row' },
       field('Datum', el('input', { type: 'date', name: 'date', value: todayIso(), required: true })),
       field('Soupeř', el('input', { type: 'text', name: 'opponent', maxlength: 60, required: true, autocomplete: 'off' }))),

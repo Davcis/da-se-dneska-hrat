@@ -14,19 +14,21 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#/"><i data-lucide="circle-dot"></i>Dá se dneska hrát?</a>
-    <span id="net-status" class="net" hidden><i data-lucide="wifi-off"></i>Offline</span>
+    <div class="container topbar-inner">
+      <a class="brand" href="#/"><i data-lucide="circle-dot"></i>Dá se dneska hrát?</a>
+      <span id="net-status" class="net" hidden><i data-lucide="wifi-off"></i>Offline</span>
+      <!-- Na mobilu se navigace zobrazí jako spodní lišta, od tabletu v horní liště -->
+      <nav class="tabbar" aria-label="Hlavní navigace">
+        <a href="#/" data-tab="places"><i data-lucide="map-pin"></i><span>Moje místa</span></a>
+        <a href="#/denik" data-tab="diary"><i data-lucide="notebook-pen"></i><span>Deník</span></a>
+      </nav>
+    </div>
   </header>
 
   <!-- Sem aplikace vykresluje aktuální obrazovku -->
-  <main id="view" tabindex="-1">
+  <main id="view" class="container" tabindex="-1">
     <p class="state">Načítám aplikaci…</p>
   </main>
-
-  <nav class="tabbar" aria-label="Hlavní navigace">
-    <a href="#/" data-tab="places"><i data-lucide="map-pin"></i><span>Moje místa</span></a>
-    <a href="#/denik" data-tab="diary"><i data-lucide="notebook-pen"></i><span>Deník</span></a>
-  </nav>
 
   <noscript><p class="state">Aplikace potřebuje zapnutý JavaScript.</p></noscript>
 </body>
