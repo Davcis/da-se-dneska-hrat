@@ -8,17 +8,31 @@ async function getJson(url, options = {}, timeoutMs = 15000) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { ...options, signal: controller.signal });
-    if (res.status === 429) throw new Error('Server je přetížený, zkus to za chvíli znovu.');
-    if (!res.ok) throw new Error(`Server odpověděl chybou ${res.status}.`);
+    if (!res.ok) throw httpError(res.status);
     return await res.json();
   } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Server neodpověděl včas.');
+    if (err.name === 'AbortError') throw retryable(new Error('Server neodpověděl včas.'));
     if (err instanceof TypeError) throw new Error('Nepodařilo se připojit k serveru.');
     throw err;
   } finally {
     clearTimeout(timer);
   }
 }
+
+// Chyby 429 a 502–504 znamenají přetížený server – takový požadavek má smysl zopakovat.
+function httpError(status) {
+  if ([429, 502, 503, 504].includes(status)) {
+    return retryable(new Error(`Server je přetížený (chyba ${status}), zkus to za chvíli znovu.`));
+  }
+  return new Error(`Server odpověděl chybou ${status}.`);
+}
+
+function retryable(error) {
+  error.retryable = true;
+  return error;
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Vyhledání města – vrací max. 5 výsledků ve tvaru, který používá zbytek aplikace.
 export async function searchCities(name) {
@@ -79,7 +93,16 @@ out center tags;`;
 // Kurty a haly v okolí, seřazené podle vzdálenosti.
 export async function getCourts(lat, lon) {
   const body = new URLSearchParams({ data: courtsQuery(lat, lon) });
-  const data = await getJson(OVERPASS_URL, { method: 'POST', body }, 30000);
+  const request = () => getJson(OVERPASS_URL, { method: 'POST', body }, 30000);
+  let data;
+  try {
+    data = await request();
+  } catch (err) {
+    // Veřejný Overpass bývá přetížený – po krátké pauze to zkusíme ještě jednou
+    if (!err.retryable) throw err;
+    await wait(3000);
+    data = await request();
+  }
   return data.elements
     .map((item) => {
       const tags = item.tags || {};

@@ -338,8 +338,12 @@ async function renderDetail(id) {
   else fill(forecastBox, stateBox('error', `Předpověď se nepodařilo načíst. ${forecastResult.error}`));
 
   // Pořadí kurtů závisí na aktuálním štítku (při "nehraj" jdou haly první).
-  const courtsResult = await courtsPromise;
-  renderCourts(courtsBox, courtsResult, currentLabel(forecastResult.entry));
+  const label = currentLabel(forecastResult.entry);
+  const showCourts = (result) => renderCourts(courtsBox, result, label, async () => {
+    fill(courtsBox, stateBox('loading', 'Hledám kurty a haly v okolí…'));
+    showCourts(await loadCourts(place));
+  });
+  showCourts(await courtsPromise);
 }
 
 // Tlačítko Uložit / Uloženo v detailu místa
@@ -474,12 +478,16 @@ const KIND = {
   outdoor: { text: 'Venkovní kurt', icon: 'trees' },
 };
 
-function renderCourts(target, { entry, error }, label) {
+// onRetry = funkce pro tlačítko "Zkusit znovu", když se kurty nenačtou
+function renderCourts(target, { entry, error }, label, onRetry) {
   if (!entry) {
-    const text = error === 'Jsi offline.'
-      ? 'Seznam kurtů zatím není uložený. Připoj se k internetu a otevři místo znovu.'
-      : `Kurty se nepodařilo načíst. ${error}`;
-    fill(target, stateBox('error', text));
+    if (error === 'Jsi offline.') {
+      fill(target, stateBox('error', 'Seznam kurtů zatím není uložený. Připoj se k internetu a otevři místo znovu.'));
+      return;
+    }
+    const retryButton = el('button', { class: 'btn btn-ghost', type: 'button' }, icon('refresh-cw'), 'Zkusit znovu');
+    retryButton.addEventListener('click', onRetry);
+    fill(target, stateBox('error', `Kurty se nepodařilo načíst. ${error}`), retryButton);
     return;
   }
 
