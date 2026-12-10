@@ -48,7 +48,7 @@ Všechna API jsou veřejná a bez klíče.
 |---|---|---|
 | [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) `https://geocoding-api.open-meteo.com/v1/search` | vyhledání města | `name`, `count=5`, `language=cs` |
 | [Open-Meteo Forecast](https://open-meteo.com/en/docs) `https://api.open-meteo.com/v1/forecast` | hodinová předpověď | `hourly=temperature_2m,precipitation,precipitation_probability,wind_speed_10m`, `forecast_days=7`, `timezone=auto` |
-| [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) `https://overpass-api.de/api/interpreter` | kurty a haly z OpenStreetMap | `sport=tennis` spolu s `leisure=pitch`, `sports_centre` nebo `sports_hall`, `around:20000`, `out center tags` |
+| [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) `https://overpass-api.de/api/interpreter` (záloha `https://overpass.private.coffee/api/interpreter`) | kurty a haly z OpenStreetMap | `sport=tennis` spolu s `leisure=pitch`, `sports_centre` nebo `sports_hall`, `around:20000`, `out center tags` |
 
 Ikony: [Lucide](https://lucide.dev) (pevná verze 0.469.0 z CDN unpkg).
 
@@ -63,9 +63,9 @@ Ikony: [Lucide](https://lucide.dev) (pevná verze 0.469.0 z CDN unpkg).
 **Jak dlouho se data nestahují znovu:**
 - Předpověď se znovu stahuje nejdřív po 15 minutách.
 - Kurty se z cache obnovují nejdřív po 24 hodinách, aby se šetřilo Overpass API.
-- Veřejný Overpass bývá přetížený. Při chybách 429 a 502–504 aplikace dotaz po 3 s
-  jednou zopakuje. Když selže i druhý pokus nebo server neodpoví do 30 s, nabídne
-  tlačítko „Zkusit znovu“.
+- Veřejný Overpass bývá přetížený. Když hlavní server `overpass-api.de` do 20 s neodpoví
+  nebo vrátí chybu, aplikace pošle stejný dotaz na záložní veřejnou instanci
+  `overpass.private.coffee`. Když selže i ta, nabídne tlačítko „Zkusit znovu“.
 
 **Offline:**
 - Když stažení selže nebo je zařízení offline, aplikace ukáže uložená data a čas jejich stažení.
