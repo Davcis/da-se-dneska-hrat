@@ -396,3 +396,6 @@ a.card-main:hover .card-title { text-decoration: underline; }
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Uložené místo – vyplněná hvězdička */
+.is-saved svg.lucide { fill: #f2b400; stroke: #c99400; }

@@ -32,3 +32,24 @@ export function saveForecast(place, forecast) {
   write(`forecast:${place.id}`, entry);
   return entry;
 }
+
+/* ---------- Oblíbená místa ---------- */
+
+export function getFavorites() {
+  return read('favorites', []); // [{ id, name, region, lat, lon }]
+}
+
+export function isFavorite(id) {
+  return getFavorites().some((p) => p.id === id);
+}
+
+export function addFavorite(place) {
+  const favorites = getFavorites();
+  if (favorites.some((p) => p.id === place.id)) return;
+  const { id, name, region, lat, lon } = place; // ukládáme jen potřebné údaje
+  write('favorites', [...favorites, { id, name, region, lat, lon }]);
+}
+
+export function removeFavorite(id) {
+  write('favorites', getFavorites().filter((p) => p.id !== id));
+}

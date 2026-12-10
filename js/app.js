@@ -2,7 +2,9 @@
 // Veškerý text (vstupy uživatele i data z API) se vkládá jako text, nikdy jako HTML.
 
 import { searchCities, getForecast } from './api.js';
-import { getCachedForecast, saveForecast } from './storage.js';
+import {
+  getCachedForecast, saveForecast, getFavorites, isFavorite, addFavorite, removeFavorite,
+} from './storage.js';
 
 const view = document.getElementById('view');
 
@@ -135,9 +137,11 @@ function renderPlaces() {
   });
   const form = el('form', { class: 'search', role: 'search' },
     input, el('button', { class: 'btn', type: 'submit' }, icon('search'), 'Hledat'));
+  const favoritesBox = el('section', { 'aria-live': 'polite' });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    runSearch(input.value.trim(), results);
+    // Po uložení města z výsledků se překreslí seznam oblíbených
+    runSearch(input.value.trim(), results, () => renderFavorites(favoritesBox));
   });
 
   fill(view,
@@ -145,10 +149,63 @@ function renderPlaces() {
     el('p', { class: 'lead' }, 'Najdi město a ulož si ho. Štítek ukáže, jestli se dá právě teď hrát venku.'),
     form,
     results,
+    el('h2', {}, 'Uložená místa'),
+    favoritesBox,
   );
+  renderFavorites(favoritesBox);
 }
 
-async function runSearch(query, target) {
+function renderFavorites(target) {
+  const favorites = getFavorites();
+  if (favorites.length === 0) {
+    fill(target, stateBox('empty', 'Zatím nemáš uložená žádná místa. Vyhledej město a ulož si ho.'));
+    return;
+  }
+  fill(target, el('ul', { class: 'list' }, favorites.map((place) => favoriteItem(place, target))));
+}
+
+// Karta oblíbeného místa: název, štítek pro aktuální hodinu a tlačítko pro odebrání.
+function favoriteItem(place, listBox) {
+  const status = el('div', { class: 'card-side' });
+  const note = el('div', { class: 'card-sub' });
+  const removeButton = el('button', {
+    class: 'icon-btn', type: 'button', title: 'Odebrat', 'aria-label': `Odebrat ${place.name}`,
+  }, icon('trash-2'));
+  removeButton.addEventListener('click', () => {
+    removeFavorite(place.id);
+    renderFavorites(listBox);
+  });
+
+  // Nejdřív ukážeme štítek z uložené předpovědi, po stažení nové ho aktualizujeme.
+  const cached = getCachedForecast(place.id);
+  showFavoriteStatus(status, note, cached, null, !cached);
+  loadForecast(place).then(({ entry, error }) => showFavoriteStatus(status, note, entry, error, false));
+
+  return el('li', { class: 'card' },
+    el('a', { class: 'card-main', href: `#/misto/${encodeURIComponent(place.id)}` },
+      el('div', { class: 'card-title' }, place.name),
+      el('div', { class: 'card-sub' }, place.region),
+      note),
+    status,
+    removeButton);
+}
+
+function showFavoriteStatus(status, note, entry, error, loading) {
+  if (loading) {
+    fill(status, icon('loader-circle', 'spin'));
+    return;
+  }
+  const now = entry ? currentHour(entry.forecast) : null;
+  fill(status,
+    now ? el('span', { class: 'muted small' }, `${formatNumber(now.temp, 1)} °C`) : null,
+    labelTag(now ? rateHour(now) : null));
+  // Když se nepodařilo stáhnout novou předpověď, ukážeme, z kdy jsou uložená data.
+  if (!error) note.textContent = '';
+  else if (entry) note.textContent = `Uložená data z ${formatStamp(entry.fetchedAt)}`;
+  else note.textContent = 'Předpověď není k dispozici';
+}
+
+async function runSearch(query, target, onSaved) {
   if (query.length < 2) {
     fill(target, stateBox('error', 'Zadej aspoň 2 znaky.'));
     return;
@@ -164,18 +221,32 @@ async function runSearch(query, target) {
       fill(target, stateBox('empty', `Město „${query}“ jsme nenašli. Zkus jiný název.`));
       return;
     }
-    fill(target, el('ul', { class: 'list search-results' }, cities.map(searchResultItem)));
+    fill(target, el('ul', { class: 'list search-results' }, cities.map((c) => searchResultItem(c, onSaved))));
   } catch (err) {
     fill(target, stateBox('error', `Vyhledávání selhalo: ${err.message}`));
   }
 }
 
-function searchResultItem(place) {
+function searchResultItem(place, onSaved) {
   knownPlaces.set(place.id, place);
+  const saveButton = el('button', { class: 'btn btn-ghost btn-small', type: 'button' });
+  const showSaved = () => {
+    saveButton.disabled = true;
+    fill(saveButton, icon('check'), 'Uloženo');
+  };
+  if (isFavorite(place.id)) showSaved();
+  else fill(saveButton, icon('plus'), 'Uložit');
+  saveButton.addEventListener('click', () => {
+    addFavorite(place);
+    showSaved();
+    onSaved();
+  });
+
   return el('li', { class: 'card' },
     el('a', { class: 'card-main', href: `#/misto/${encodeURIComponent(place.id)}` },
       el('div', { class: 'card-title' }, place.name),
       el('div', { class: 'card-sub' }, place.region)),
+    saveButton,
   );
 }
 
@@ -187,7 +258,10 @@ function searchResultItem(place) {
 const knownPlaces = new Map();
 
 function findPlace(id) {
-  return knownPlaces.get(id) || getCachedForecast(id)?.place || null;
+  return getFavorites().find((p) => p.id === id)
+    || knownPlaces.get(id)
+    || getCachedForecast(id)?.place
+    || null;
 }
 
 // Vrátí { entry, error }. Entry je uložená předpověď { place, fetchedAt, forecast }.
@@ -223,7 +297,8 @@ async function renderDetail(id) {
     el('div', { class: 'detail-head' },
       el('div', {},
         el('h1', {}, place.name),
-        el('p', { class: 'muted small' }, place.region))),
+        el('p', { class: 'muted small' }, place.region)),
+      favoriteToggle(place)),
     forecastBox,
   );
 
@@ -233,6 +308,24 @@ async function renderDetail(id) {
     return;
   }
   renderForecast(forecastBox, entry, error);
+}
+
+// Tlačítko Uložit / Uloženo v detailu místa
+function favoriteToggle(place) {
+  const button = el('button', { class: 'btn btn-ghost btn-small', type: 'button' });
+  const update = () => {
+    const saved = isFavorite(place.id);
+    button.classList.toggle('is-saved', saved);
+    button.setAttribute('aria-pressed', String(saved));
+    fill(button, icon('star'), saved ? 'Uloženo' : 'Uložit');
+  };
+  button.addEventListener('click', () => {
+    if (isFavorite(place.id)) removeFavorite(place.id);
+    else addFavorite(place);
+    update();
+  });
+  update();
+  return button;
 }
 
 function backLink() {
