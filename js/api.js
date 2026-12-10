@@ -95,7 +95,7 @@ out center tags;`;
 export async function getCourts(lat, lon) {
   const body = new URLSearchParams({ data: courtsQuery(lat, lon) });
   let data = null;
-  let lastError = null;
+  const errors = []; // chyba každého serveru, aby bylo vidět, co se pokazilo kde
   for (const url of OVERPASS_URLS) {
     try {
       data = await getJson(url, { method: 'POST', body }, OVERPASS_TIMEOUT);
@@ -104,10 +104,10 @@ export async function getCourts(lat, lon) {
       break; // úspěch – další server nezkoušíme
     } catch (err) {
       data = null;
-      lastError = err;
+      errors.push(`${new URL(url).host}: ${err.message}`);
     }
   }
-  if (!data) throw new Error(`Hlavní ani záložní server Overpass teď neodpovídá. ${lastError.message}`);
+  if (!data) throw new Error(`Žádný server Overpass teď neodpovídá (${errors.join(' · ')})`);
   return data.elements
     .map((item) => {
       const tags = item.tags || {};
