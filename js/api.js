@@ -11,7 +11,7 @@ async function getJson(url, options = {}, timeoutMs = 15000) {
     if (!res.ok) throw httpError(res.status);
     return await res.json();
   } catch (err) {
-    if (err.name === 'AbortError') throw retryable(new Error('Server neodpověděl včas.'));
+    if (err.name === 'AbortError') throw new Error('Server neodpověděl včas.');
     if (err instanceof TypeError) throw new Error('Nepodařilo se připojit k serveru.');
     throw err;
   } finally {
@@ -77,16 +77,12 @@ export async function getForecast(lat, lon) {
 const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 const COURTS_RADIUS_M = 20000; // hledáme do 20 km
 
-// Dotaz v jazyce Overpass QL: tenisové kurty, sportovní areály a haly v okruhu.
+// Dotaz v jazyce Overpass QL: tenisové kurty (pitch), sportovní areály a haly v okruhu.
+// Jeden dotaz s regulárním výrazem – server projde okruh jen jednou (rychlejší než 3 dotazy).
 // "nwr" = body, cesty i relace; "out center" vrátí u ploch jejich střed.
 function courtsQuery(lat, lon) {
-  const around = `around:${COURTS_RADIUS_M},${lat},${lon}`;
   return `[out:json][timeout:25];
-(
-  nwr["sport"="tennis"]["leisure"="pitch"](${around});
-  nwr["sport"="tennis"]["leisure"="sports_centre"](${around});
-  nwr["sport"="tennis"]["leisure"="sports_hall"](${around});
-);
+nwr["sport"="tennis"]["leisure"~"^(pitch|sports_centre|sports_hall)$"](around:${COURTS_RADIUS_M},${lat},${lon});
 out center tags;`;
 }
 

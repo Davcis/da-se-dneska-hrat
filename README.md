@@ -63,8 +63,9 @@ Ikony: [Lucide](https://lucide.dev) (pevná verze 0.469.0 z CDN unpkg).
 **Jak dlouho se data nestahují znovu:**
 - Předpověď se znovu stahuje nejdřív po 15 minutách.
 - Kurty se z cache obnovují nejdřív po 24 hodinách, aby se šetřilo Overpass API.
-- Veřejný Overpass bývá přetížený (chyby 429 a 502–504). Aplikace proto dotaz po 3 s
-  jednou zopakuje. Když selže i druhý pokus, nabídne tlačítko „Zkusit znovu“.
+- Veřejný Overpass bývá přetížený. Při chybách 429 a 502–504 aplikace dotaz po 3 s
+  jednou zopakuje. Když selže i druhý pokus nebo server neodpoví do 30 s, nabídne
+  tlačítko „Zkusit znovu“.
 
 **Offline:**
 - Když stažení selže nebo je zařízení offline, aplikace ukáže uložená data a čas jejich stažení.

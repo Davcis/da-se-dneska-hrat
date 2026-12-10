@@ -1,7 +1,7 @@
 // Service worker: uloží soubory aplikace do cache, aby se spustila i bez internetu.
 // Data z API (předpověď, kurty) sem nepatří – ta si aplikace ukládá sama do localStorage.
 
-const CACHE = 'dsdh-v1'; // při změně seznamu souborů zvýšit verzi, staré cache se smažou
+const CACHE = 'dsdh-v2'; // při změně seznamu souborů zvýšit verzi, staré cache se smažou
 
 // Relativní cesty – fungují na localhostu i na GitHub Pages v podsložce /da-se-dneska-hrat/
 const APP_FILES = [
@@ -53,7 +53,10 @@ self.addEventListener('fetch', (event) => {
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   try {
-    const response = await fetch(request);
+    // "no-cache": vždy se zeptat serveru na novou verzi (jinak by prohlížeč
+    // mohl až 10 minut použít starý soubor ze své HTTP mezipaměti).
+    // Předáváme jen adresu – navigační požadavek nejde s dalšími volbami kopírovat.
+    const response = await fetch(request.url, { cache: 'no-cache' });
     if (response.ok) cache.put(request, response.clone()); // průběžně aktualizujeme cache
     return response;
   } catch {
