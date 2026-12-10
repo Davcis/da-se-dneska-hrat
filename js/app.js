@@ -4,7 +4,11 @@
 import { searchCities, getForecast } from './api.js';
 import {
   getCachedForecast, saveForecast, getFavorites, isFavorite, addFavorite, removeFavorite,
+  getMatches, addMatch, deleteMatch,
 } from './storage.js';
+import {
+  SURFACES, MAX_SETS, createMatch, parseSets, winnerFromSets, formatScore, sortMatches, computeStats,
+} from './match.js';
 
 const view = document.getElementById('view');
 
@@ -434,12 +438,173 @@ function hoursTable(hours, now) {
 }
 
 /* =========================================================
+   Obrazovka 3: Deník zápasů
+   ========================================================= */
+
+function renderDiary() {
+  const matches = getMatches();
+  const form = matchForm();
+  fill(view,
+    el('h1', {}, 'Deník zápasů'),
+    el('p', { class: 'lead' }, 'Zapisuj si zápasy a sleduj, na jakém povrchu se ti daří.'),
+    statsSection(matches),
+    el('details', { class: 'add-match', open: matches.length === 0 },
+      el('summary', {}, icon('plus'), 'Přidat zápas'),
+      form),
+    el('h2', {}, 'Odehrané zápasy'),
+    matches.length === 0
+      ? stateBox('empty', 'Zatím tu nejsou žádné zápasy. Přidej první pomocí formuláře výše.')
+      : el('ul', { class: 'list' }, sortMatches(matches).map(matchItem)),
+  );
+}
+
+function statsSection(matches) {
+  const { overall, bySurface } = computeStats(matches);
+  const stat = (value, label) => el('div', { class: 'stat' },
+    el('div', { class: 'stat-value' }, value), el('div', { class: 'stat-label' }, label));
+  return el('section', { 'aria-label': 'Bilance' },
+    el('div', { class: 'stats' },
+      stat(overall.wins, 'Výhry'),
+      stat(overall.losses, 'Prohry'),
+      stat(overall.total ? `${overall.percent} %` : '–', 'Úspěšnost')),
+    bySurface.length > 0 && el('ul', { class: 'surface-list' },
+      bySurface.map((s) => el('li', {},
+        el('span', {}, s.name),
+        el('span', {}, `${s.wins} : ${s.losses} · ${s.percent} %`)))));
+}
+
+function matchItem(match) {
+  const deleteButton = el('button', {
+    class: 'icon-btn', type: 'button', title: 'Smazat', 'aria-label': `Smazat zápas se soupeřem ${match.opponent}`,
+  }, icon('trash-2'));
+  deleteButton.addEventListener('click', () => {
+    if (!confirm(`Opravdu smazat zápas se soupeřem ${match.opponent}?`)) return;
+    deleteMatch(match.id);
+    renderDiary();
+  });
+
+  const details = [
+    formatDate(match.date),
+    match.place,
+    match.indoor ? 'Hala' : 'Venku',
+    SURFACES[match.surface],
+  ].filter(Boolean).join(' · ');
+
+  return el('li', { class: 'card match-card' },
+    el('div', { class: 'card-main' },
+      el('div', { class: 'card-title' }, match.opponent),
+      el('div', { class: 'card-sub' }, details),
+      el('div', { class: 'score' }, formatScore(match.sets))),
+    el('div', { class: 'card-side' },
+      el('span', { class: `tag ${match.win ? 'tag-win' : 'tag-loss'}` }, match.win ? 'Výhra' : 'Prohra'),
+      deleteButton));
+}
+
+// "2026-12-10" -> "10. 12. 2026"
+function formatDate(date) {
+  const [year, month, day] = date.split('-');
+  return `${Number(day)}. ${Number(month)}. ${year}`;
+}
+
+// Dnešní datum ve tvaru pro <input type="date">
+function todayIso() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function matchForm() {
+  const error = el('p', { class: 'form-error', role: 'alert', hidden: true });
+  const field = (labelText, control) => el('div', { class: 'field' }, el('label', {}, labelText, control));
+  // Skupina přepínačů (radio) vzhledu "segmented"
+  const segmented = (name, legend, options) => el('fieldset', { class: 'field plain' },
+    el('legend', {}, legend),
+    el('div', { class: 'segmented' }, options.map(([value, text, checked]) => el('label', {},
+      el('input', { type: 'radio', name, value, checked }), el('span', {}, text)))));
+
+  // Nabídka míst pro pole "Místo" – uložená oblíbená místa
+  const placeList = el('datalist', { id: 'place-options' },
+    getFavorites().map((p) => el('option', { value: p.name })));
+
+  const setsBox = el('div', { class: 'sets' });
+  const addSetRow = () => {
+    const n = setsBox.children.length + 1;
+    const num = (who) => el('input', {
+      type: 'number', inputmode: 'numeric', min: 0, max: 20, name: `set${n}-${who}`,
+      'aria-label': `${n}. set – ${who === 'me' ? 'moje gamy' : 'gamy soupeře'}`,
+    });
+    setsBox.append(el('div', { class: 'set-row' },
+      el('span', {}, `${n}. set`), num('me'), el('span', {}, ':'), num('opp')));
+    addSetButton.hidden = setsBox.children.length >= MAX_SETS;
+  };
+  const addSetButton = el('button', { class: 'btn btn-ghost btn-small', type: 'button' }, icon('plus'), 'Přidat set');
+  addSetButton.addEventListener('click', () => {
+    addSetRow();
+    refreshIcons();
+  });
+
+  const form = el('form', { novalidate: true },
+    el('div', { class: 'row' },
+      field('Datum', el('input', { type: 'date', name: 'date', value: todayIso(), required: true })),
+      field('Soupeř', el('input', { type: 'text', name: 'opponent', maxlength: 60, required: true, autocomplete: 'off' }))),
+    field('Místo', el('input', { type: 'text', name: 'place', maxlength: 60, list: 'place-options', placeholder: 'Nepovinné' })),
+    placeList,
+    segmented('indoor', 'Kde', [['venku', 'Venku', true], ['hala', 'Hala', false]]),
+    field('Povrch', el('select', { name: 'surface', required: true },
+      el('option', { value: '' }, 'Vyber povrch'),
+      Object.entries(SURFACES).map(([key, name]) => el('option', { value: key }, name)))),
+    el('fieldset', { class: 'field plain' },
+      el('legend', {}, 'Skóre po setech (já : soupeř)'),
+      setsBox,
+      addSetButton),
+    segmented('result', 'Výsledek', [['win', 'Výhra', false], ['loss', 'Prohra', false]]),
+    error,
+    el('button', { class: 'btn btn-block', type: 'submit' }, icon('check'), 'Uložit zápas'));
+
+  for (let i = 0; i < 3; i++) addSetRow();
+
+  // Podle zadaných setů rovnou předvyplníme výhru nebo prohru (dá se změnit ručně).
+  const readSets = () => [...setsBox.children].map((row) => [...row.querySelectorAll('input')].map((i) => i.value.trim()));
+  setsBox.addEventListener('input', () => {
+    const win = winnerFromSets(parseSets(readSets()));
+    if (win !== null) form.elements.result.value = win ? 'win' : 'loss';
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = form.elements;
+    const { match, error: message } = createMatch({
+      date: f.date.value,
+      opponent: f.opponent.value,
+      place: f.place.value,
+      indoor: f.indoor.value,
+      surface: f.surface.value,
+      sets: readSets(),
+      result: f.result.value,
+    });
+    if (message) {
+      error.textContent = message;
+      error.hidden = false;
+      return;
+    }
+    if (!addMatch(match)) {
+      error.textContent = 'Zápas se nepodařilo uložit – úložiště prohlížeče je plné nebo zakázané.';
+      error.hidden = false;
+      return;
+    }
+    renderDiary();
+  });
+  return form;
+}
+
+/* =========================================================
    Směrování podle části URL za # (funguje i na GitHub Pages)
    ========================================================= */
 
 const routes = [
   { pattern: /^#?\/?$/, tab: 'places', render: renderPlaces },
   { pattern: /^#\/misto\/([^/]+)$/, tab: 'places', render: renderDetail },
+  { pattern: /^#\/denik$/, tab: 'diary', render: renderDiary },
 ];
 
 function router() {

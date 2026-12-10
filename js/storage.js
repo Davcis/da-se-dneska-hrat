@@ -53,3 +53,18 @@ export function addFavorite(place) {
 export function removeFavorite(id) {
   write('favorites', getFavorites().filter((p) => p.id !== id));
 }
+
+/* ---------- Deník zápasů ---------- */
+
+export function getMatches() {
+  return read('matches', []);
+}
+
+// Vrací false, když se zápas nepodařilo uložit (např. plné úložiště).
+export function addMatch(match) {
+  return write('matches', [...getMatches(), match]);
+}
+
+export function deleteMatch(id) {
+  write('matches', getMatches().filter((m) => m.id !== id));
+}
