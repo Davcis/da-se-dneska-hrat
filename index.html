@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Počasí pro tenis na 7 dní, kurty a haly v okolí a deník zápasů.">
+  <meta name="theme-color" content="#ffffff">
+  <title>Dá se dneska hrát?</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Ikony Lucide (pevná verze, aby šla uložit do cache pro offline) -->
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
+  <!-- Aplikace jako ES modul (moduly se spouští až po načtení stránky) -->
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/"><i data-lucide="circle-dot"></i>Dá se dneska hrát?</a>
+    <span id="net-status" class="net" hidden><i data-lucide="wifi-off"></i>Offline</span>
+  </header>
+
+  <!-- Sem aplikace vykresluje aktuální obrazovku -->
+  <main id="view" tabindex="-1">
+    <p class="state">Načítám aplikaci…</p>
+  </main>
+
+  <nav class="tabbar" aria-label="Hlavní navigace">
+    <a href="#/" data-tab="places"><i data-lucide="map-pin"></i><span>Moje místa</span></a>
+    <a href="#/denik" data-tab="diary"><i data-lucide="notebook-pen"></i><span>Deník</span></a>
+  </nav>
+
+  <noscript><p class="state">Aplikace potřebuje zapnutý JavaScript.</p></noscript>
+</body>
+</html>
