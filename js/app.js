@@ -758,3 +758,10 @@ window.addEventListener('offline', updateNetStatus);
 
 updateNetStatus();
 router();
+
+// Service worker uloží soubory aplikace pro spuštění bez internetu.
+// Funguje jen přes http(s) – ne při otevření index.html přímo ze souboru.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js')
+    .catch((err) => console.warn('Service worker se nepodařilo zaregistrovat:', err));
+}
