@@ -386,3 +386,13 @@ a.card-main:hover .card-title { text-decoration: underline; }
   h1 { font-size: 30px; }
   .hours { font-size: 15px; }
 }
+
+/* Text jen pro čtečky obrazovky */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

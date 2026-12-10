@@ -33,3 +33,29 @@ export async function searchCities(name) {
     lon: r.longitude,
   }));
 }
+
+const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+
+// Hodinová předpověď na 7 dní. Časy jsou v místním čase daného místa (timezone=auto).
+export async function getForecast(lat, lon) {
+  const params = new URLSearchParams({
+    latitude: lat,
+    longitude: lon,
+    hourly: 'temperature_2m,precipitation,precipitation_probability,wind_speed_10m',
+    forecast_days: 7,
+    timezone: 'auto',
+  });
+  const data = await getJson(`${FORECAST_URL}?${params}`);
+  const h = data.hourly;
+  // Pole hodnot převedeme na seznam hodin – s tím se dál pracuje jednodušeji.
+  return {
+    utcOffset: data.utc_offset_seconds, // posun místního času proti UTC v sekundách
+    hours: h.time.map((time, i) => ({
+      time, // např. "2026-12-10T14:00"
+      temp: h.temperature_2m[i],
+      precip: h.precipitation[i],
+      prob: h.precipitation_probability[i],
+      wind: h.wind_speed_10m[i],
+    })),
+  };
+}

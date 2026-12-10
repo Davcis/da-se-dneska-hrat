@@ -1,0 +1,34 @@
+// Ukládání dat do paměti prohlížeče (localStorage).
+// Všechny klíče mají předponu "dsdh:", aby se nepletly s jinými weby na stejné doméně.
+
+const PREFIX = 'dsdh:';
+
+function read(key, fallback) {
+  try {
+    const raw = localStorage.getItem(PREFIX + key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback; // poškozená data nebo zakázané úložiště
+  }
+}
+
+function write(key, value) {
+  try {
+    localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false; // např. plné úložiště
+  }
+}
+
+/* ---------- Poslední stažená předpověď pro každé místo ---------- */
+
+export function getCachedForecast(placeId) {
+  return read(`forecast:${placeId}`, null); // { place, fetchedAt, forecast }
+}
+
+export function saveForecast(place, forecast) {
+  const entry = { place, fetchedAt: Date.now(), forecast };
+  write(`forecast:${place.id}`, entry);
+  return entry;
+}
