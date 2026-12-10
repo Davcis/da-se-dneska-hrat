@@ -28,10 +28,14 @@ async function getJson(url, options = {}, timeoutMs = 15000) {
 // Chyby 429 a 502–504 znamenají přetížený server
 function httpError(status) {
   if ([429, 502, 503, 504].includes(status)) {
-    return new Error(`Server je přetížený (chyba ${status}).`);
+    const error = new Error(`Server je přetížený (chyba ${status}).`);
+    error.busy = true; // takový požadavek má smysl za chvíli zopakovat
+    return error;
   }
   return new Error(`Server odpověděl chybou ${status}.`);
 }
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Vyhledání města – vrací max. 5 výsledků ve tvaru, který používá zbytek aplikace.
 export async function searchCities(name) {
@@ -80,6 +84,8 @@ const OVERPASS_URLS = [
   'https://overpass.private.coffee/api/interpreter',
 ];
 const OVERPASS_TIMEOUT = 30000; // limit na jeden server (ms) – víc než [timeout:25] v dotazu
+// Přetížený server odpoví „plno“ hned. Zkusíme ho proto znovu po těchto pauzách (ms).
+const OVERPASS_RETRY_DELAYS = [2000, 5000];
 const COURTS_RADIUS_M = 20000; // hledáme do 20 km
 
 // Dotaz v jazyce Overpass QL: tenisové kurty (pitch), sportovní areály a haly v okruhu.
@@ -91,21 +97,34 @@ nwr["sport"="tennis"]["leisure"~"^(pitch|sports_centre|sports_hall)$"](around:${
 out center tags;`;
 }
 
+// Jeden server Overpass: při přetížení ho zkusí znovu, jinak vrátí data, nebo null
+// (a chybu zapíše do pole errors).
+async function askOverpass(url, body, errors) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const data = await getJson(url, { method: 'POST', body }, OVERPASS_TIMEOUT);
+      // Když server dotaz nestihne, vrátí JSON s chybou v "remark" a prázdný seznam
+      if (data.remark && /error/i.test(data.remark)) throw new Error('Server dotaz nedokončil.');
+      return data;
+    } catch (err) {
+      if (err.busy && attempt < OVERPASS_RETRY_DELAYS.length) {
+        await wait(OVERPASS_RETRY_DELAYS[attempt]);
+        continue;
+      }
+      errors.push(`${new URL(url).host}: ${err.message}`);
+      return null;
+    }
+  }
+}
+
 // Kurty a haly v okolí, seřazené podle vzdálenosti.
 export async function getCourts(lat, lon) {
   const body = new URLSearchParams({ data: courtsQuery(lat, lon) });
   let data = null;
   const errors = []; // chyba každého serveru, aby bylo vidět, co se pokazilo kde
   for (const url of OVERPASS_URLS) {
-    try {
-      data = await getJson(url, { method: 'POST', body }, OVERPASS_TIMEOUT);
-      // Když server dotaz nestihne, vrátí JSON s chybou v "remark" a prázdný seznam
-      if (data.remark && /error/i.test(data.remark)) throw new Error('Server dotaz nedokončil.');
-      break; // úspěch – další server nezkoušíme
-    } catch (err) {
-      data = null;
-      errors.push(`${new URL(url).host}: ${err.message}`);
-    }
+    data = await askOverpass(url, body, errors);
+    if (data) break; // úspěch – další server nezkoušíme
   }
   if (!data) throw new Error(`Žádný server Overpass teď neodpovídá (${errors.join(' · ')})`);
   return data.elements

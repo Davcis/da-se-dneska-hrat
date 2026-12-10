@@ -63,11 +63,10 @@ Ikony: [Lucide](https://lucide.dev) (pevná verze 0.469.0 z CDN unpkg).
 **Jak dlouho se data nestahují znovu:**
 - Předpověď se znovu stahuje nejdřív po 15 minutách.
 - Kurty se z cache obnovují nejdřív po 24 hodinách, aby se šetřilo Overpass API.
-- Veřejný Overpass bývá přetížený. Když hlavní server `overpass-api.de` do 30 s neodpoví
-  nebo vrátí chybu, aplikace pošle stejný dotaz na záložní veřejnou instanci
+- Veřejný Overpass bývá přetížený a odpoví „at capacity“ (chyba 502). Při chybách 429
+  a 502–504 aplikace server zkusí znovu po 2 s a po 5 s. Když hlavní server `overpass-api.de`
+  pořád nemůže nebo do 30 s neodpoví, pošle stejný dotaz na záložní veřejnou instanci
   `overpass.private.coffee`. Když selže i ta, nabídne tlačítko „Zkusit znovu“.
-
-**Offline:**
 - Když stažení selže nebo je zařízení offline, aplikace ukáže uložená data a čas jejich stažení.
 - Service worker (`sw.js`) uloží soubory aplikace a knihovnu ikon, takže se aplikace spustí
   i bez internetu. Soubory aplikace načítá nejdřív ze sítě, aby byla vždy aktuální verze,
