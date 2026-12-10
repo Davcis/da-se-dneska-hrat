@@ -1,10 +1,10 @@
 // Hlavní soubor aplikace: směrování mezi obrazovkami a vykreslování.
 // Veškerý text (vstupy uživatele i data z API) se vkládá jako text, nikdy jako HTML.
 
-import { searchCities, getForecast } from './api.js';
+import { searchCities, getForecast, getCourts } from './api.js';
 import {
   getCachedForecast, saveForecast, getFavorites, isFavorite, addFavorite, removeFavorite,
-  getMatches, addMatch, deleteMatch,
+  getMatches, addMatch, deleteMatch, getCachedCourts, saveCourts,
 } from './storage.js';
 import {
   SURFACES, MAX_SETS, createMatch, parseSets, winnerFromSets, formatScore, sortMatches, computeStats,
@@ -26,8 +26,10 @@ const RULES = {
 
 const LABEL_TEXT = { hraj: 'Hraj', ujde: 'Ujde', nehraj: 'Nehraj' };
 
-// Jak dlouho se předpověď nestahuje znovu (šetří API při přepínání obrazovek)
-const FORECAST_MAX_AGE = 15 * 60 * 1000;
+// Jak dlouho jsou uložená data čerstvá a nestahují se znovu
+const FORECAST_MAX_AGE = 15 * 60 * 1000;     // předpověď: 15 minut
+const COURTS_MAX_AGE = 24 * 60 * 60 * 1000;  // kurty: 24 hodin (šetříme Overpass API)
+const COURTS_PAGE = 20;                       // kolik kurtů ukázat najednou
 
 // Vrátí štítek pro jednu hodinu předpovědi, nebo null, když chybí data.
 function rateHour(h) {
@@ -43,6 +45,12 @@ function rateHour(h) {
     return 'hraj';
   }
   return 'ujde';
+}
+
+// Štítek pro aktuální hodinu z uložené předpovědi
+function currentLabel(entry) {
+  const now = entry ? currentHour(entry.forecast) : null;
+  return now ? rateHour(now) : null;
 }
 
 function labelTag(label) {
@@ -205,7 +213,7 @@ function showFavoriteStatus(status, note, entry, error, loading) {
   const now = entry ? currentHour(entry.forecast) : null;
   fill(status,
     now ? el('span', { class: 'muted small' }, `${formatNumber(now.temp, 1)} °C`) : null,
-    labelTag(now ? rateHour(now) : null));
+    labelTag(currentLabel(entry)));
   // Když se nepodařilo stáhnout novou předpověď, ukážeme, z kdy jsou uložená data.
   if (!error) note.textContent = '';
   else if (entry) note.textContent = `Uložená data z ${formatStamp(entry.fetchedAt)}`;
@@ -271,20 +279,30 @@ function findPlace(id) {
     || null;
 }
 
-// Vrátí { entry, error }. Entry je uložená předpověď { place, fetchedAt, forecast }.
-// Čerstvou předpověď z paměti použije rovnou, jinak stáhne novou.
-// Když stažení selže (např. offline), vrátí poslední uloženou.
-async function loadForecast(place) {
-  const cached = getCachedForecast(place.id);
-  const isFresh = cached && Date.now() - cached.fetchedAt < FORECAST_MAX_AGE;
-  if (isFresh) return { entry: cached, error: null };
+// Společný postup pro data s pamětí v localStorage. Vrací { entry, error }.
+// 1. Uložená data mladší než maxAge použije rovnou (nic nestahuje).
+// 2. Jinak stáhne nová a uloží je (funkce download).
+// 3. Když stažení selže nebo je zařízení offline, vrátí poslední uložená data a chybu.
+async function loadWithCache(cached, maxAge, download) {
+  if (cached && Date.now() - cached.fetchedAt < maxAge) return { entry: cached, error: null };
   if (!navigator.onLine) return { entry: cached, error: 'Jsi offline.' };
   try {
-    const forecast = await getForecast(place.lat, place.lon);
-    return { entry: saveForecast(place, forecast), error: null };
+    return { entry: await download(), error: null };
   } catch (err) {
     return { entry: cached, error: err.message };
   }
+}
+
+// Předpověď: entry = { place, fetchedAt, forecast }
+function loadForecast(place) {
+  return loadWithCache(getCachedForecast(place.id), FORECAST_MAX_AGE,
+    async () => saveForecast(place, await getForecast(place.lat, place.lon)));
+}
+
+// Kurty: entry = { fetchedAt, courts }
+function loadCourts(place) {
+  return loadWithCache(getCachedCourts(place.id), COURTS_MAX_AGE,
+    async () => saveCourts(place.id, await getCourts(place.lat, place.lon)));
 }
 
 /* =========================================================
@@ -300,6 +318,7 @@ async function renderDetail(id) {
 
   // Na desktopu předpověď vlevo (7/12) a kurty vpravo (5/12)
   const forecastBox = el('section', { class: 'col-lg-7 stack' }, stateBox('loading', 'Načítám předpověď…'));
+  const courtsBox = el('div', { class: 'stack' }, stateBox('loading', 'Hledám kurty a haly v okolí…'));
   fill(view, el('div', { class: 'stack stack-lg' },
     el('div', { class: 'stack stack-sm' },
       backLink(),
@@ -308,14 +327,19 @@ async function renderDetail(id) {
           el('h1', {}, place.name),
           el('p', { class: 'muted' }, place.region)),
         favoriteToggle(place))),
-    el('div', { class: 'grid' }, forecastBox)));
+    el('div', { class: 'grid' },
+      forecastBox,
+      el('section', { class: 'col-lg-5 stack' }, el('h2', {}, 'Kurty a haly do 20 km'), courtsBox))));
 
-  const { entry, error } = await loadForecast(place);
-  if (!entry) {
-    fill(forecastBox, stateBox('error', `Předpověď se nepodařilo načíst. ${error}`));
-    return;
-  }
-  renderForecast(forecastBox, entry, error);
+  // Předpověď i kurty se stahují zároveň; předpověď se ukáže hned, jak dorazí.
+  const courtsPromise = loadCourts(place);
+  const forecastResult = await loadForecast(place);
+  if (forecastResult.entry) renderForecast(forecastBox, forecastResult.entry, forecastResult.error);
+  else fill(forecastBox, stateBox('error', `Předpověď se nepodařilo načíst. ${forecastResult.error}`));
+
+  // Pořadí kurtů závisí na aktuálním štítku (při "nehraj" jdou haly první).
+  const courtsResult = await courtsPromise;
+  renderCourts(courtsBox, courtsResult, currentLabel(forecastResult.entry));
 }
 
 // Tlačítko Uložit / Uloženo v detailu místa
@@ -440,6 +464,94 @@ function hoursTable(hours, now) {
         el('td', {}, formatNumber(h.wind)))))),
     el('p', { class: 'muted small' }, 'Teplota °C · srážky mm · pravděpodobnost srážek % · vítr km/h'),
   ];
+}
+
+/* ---------- Kurty a haly ---------- */
+
+const KIND = {
+  hall: { text: 'Hala', icon: 'warehouse' },
+  centre: { text: 'Sportovní areál', icon: 'building-2' },
+  outdoor: { text: 'Venkovní kurt', icon: 'trees' },
+};
+
+function renderCourts(target, { entry, error }, label) {
+  if (!entry) {
+    const text = error === 'Jsi offline.'
+      ? 'Seznam kurtů zatím není uložený. Připoj se k internetu a otevři místo znovu.'
+      : `Kurty se nepodařilo načíst. ${error}`;
+    fill(target, stateBox('error', text));
+    return;
+  }
+
+  const parts = [stampLine('Seznam stažen', entry.fetchedAt)];
+  if (error) parts.push(stateBox('info', `Zobrazuji uložený seznam. (${error})`));
+
+  if (entry.courts.length === 0) {
+    parts.push(stateBox('empty', 'V okolí 20 km jsme žádný tenisový kurt ani halu nenašli.'));
+    fill(target, parts);
+    return;
+  }
+
+  // Seznam je už seřazený podle vzdálenosti. Při "nehraj" dáme haly na začátek.
+  let courts = entry.courts;
+  if (label === 'nehraj') {
+    const halls = courts.filter((c) => c.kind === 'hall');
+    courts = [...halls, ...courts.filter((c) => c.kind !== 'hall')];
+    parts.push(el('p', { class: 'hint', role: 'note' }, icon('umbrella'),
+      halls.length > 0
+        ? `Venku se teď hrát nedá. Zkus halu – ${halls.length === 1 ? 'nejbližší je' : 'haly jsou'} v seznamu první.`
+        : 'Venku se teď hrát nedá a v okolí 20 km jsme halu nenašli.'));
+  }
+
+  // Dlouhé seznamy ukazujeme po částech
+  const list = el('ul', { class: 'list' });
+  const moreButton = el('button', { class: 'btn btn-ghost btn-block', type: 'button' });
+  let shown = 0;
+  const showMore = () => {
+    list.append(...courts.slice(shown, shown + COURTS_PAGE).map((c) => courtItem(c, label)));
+    shown = Math.min(shown + COURTS_PAGE, courts.length);
+    moreButton.hidden = shown >= courts.length;
+    moreButton.textContent = `Zobrazit další (${courts.length - shown})`;
+    refreshIcons();
+  };
+  moreButton.addEventListener('click', showMore);
+
+  parts.push(el('p', { class: 'muted small' }, `Nalezeno ${courts.length} · seřazeno podle vzdálenosti`), list, moreButton);
+  fill(target, parts);
+  showMore();
+}
+
+function courtItem(court, label) {
+  const kind = KIND[court.kind];
+  const distance = `${court.distance.toLocaleString('cs-CZ', { maximumFractionDigits: 1 })} km`;
+  const surface = SURFACES[court.surface];
+  // Hala nezávisí na počasí, ostatní místa dostanou štítek pro aktuální hodinu
+  const status = court.kind === 'hall'
+    ? el('span', { class: 'tag tag-hala' }, 'Hala: na počasí nezáleží')
+    : labelTag(label);
+
+  return el('li', { class: 'card' },
+    el('div', { class: 'card-main' },
+      el('div', { class: 'card-title' }, court.name || 'Tenisový kurt'),
+      el('div', { class: 'court-meta' },
+        el('span', {}, icon(kind.icon), kind.text),
+        el('span', {}, icon('map-pin'), distance),
+        surface ? el('span', {}, surface) : null),
+      el('div', { class: 'court-status' }, status)),
+    mapLink(court));
+}
+
+// Odkaz na místo v OpenStreetMap (adresu skládáme jen z typu a čísla z API)
+function mapLink(court) {
+  if (!['node', 'way', 'relation'].includes(court.osmType) || !Number.isInteger(court.osmId)) return null;
+  return el('a', {
+    class: 'icon-btn',
+    href: `https://www.openstreetmap.org/${court.osmType}/${court.osmId}`,
+    target: '_blank',
+    rel: 'noopener',
+    title: 'Otevřít na mapě',
+    'aria-label': `${court.name || 'Tenisový kurt'} na mapě`,
+  }, icon('external-link'));
 }
 
 /* =========================================================

@@ -68,3 +68,15 @@ export function addMatch(match) {
 export function deleteMatch(id) {
   write('matches', getMatches().filter((m) => m.id !== id));
 }
+
+/* ---------- Kurty v okolí místa ---------- */
+
+export function getCachedCourts(placeId) {
+  return read(`courts:${placeId}`, null); // { fetchedAt, courts }
+}
+
+export function saveCourts(placeId, courts) {
+  const entry = { fetchedAt: Date.now(), courts };
+  write(`courts:${placeId}`, entry);
+  return entry;
+}

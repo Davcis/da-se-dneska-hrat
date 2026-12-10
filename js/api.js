@@ -59,3 +59,67 @@ export async function getForecast(lat, lon) {
     })),
   };
 }
+
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+const COURTS_RADIUS_M = 20000; // hledáme do 20 km
+
+// Dotaz v jazyce Overpass QL: tenisové kurty, sportovní areály a haly v okruhu.
+// "nwr" = body, cesty i relace; "out center" vrátí u ploch jejich střed.
+function courtsQuery(lat, lon) {
+  const around = `around:${COURTS_RADIUS_M},${lat},${lon}`;
+  return `[out:json][timeout:25];
+(
+  nwr["sport"="tennis"]["leisure"="pitch"](${around});
+  nwr["sport"="tennis"]["leisure"="sports_centre"](${around});
+  nwr["sport"="tennis"]["leisure"="sports_hall"](${around});
+);
+out center tags;`;
+}
+
+// Kurty a haly v okolí, seřazené podle vzdálenosti.
+export async function getCourts(lat, lon) {
+  const body = new URLSearchParams({ data: courtsQuery(lat, lon) });
+  const data = await getJson(OVERPASS_URL, { method: 'POST', body }, 30000);
+  return data.elements
+    .map((item) => {
+      const tags = item.tags || {};
+      // Body mají souřadnice přímo, plochy (cesty, relace) ve "center"
+      const itemLat = item.lat ?? item.center?.lat;
+      const itemLon = item.lon ?? item.center?.lon;
+      return {
+        osmType: item.type, // node / way / relation – kvůli odkazu na mapu
+        osmId: item.id,
+        name: tags.name || null,
+        kind: courtKind(tags),
+        surface: tags.surface || null,
+        distance: distanceKm(lat, lon, itemLat, itemLon),
+      };
+    })
+    .filter((court) => !Number.isNaN(court.distance))
+    .sort((a, b) => a.distance - b.distance);
+}
+
+// Druh místa:
+// "hall"    – sports_hall, nebo indoor=yes, covered=yes či jakákoli značka building
+// "centre"  – sports_centre bez těchto údajů (sportovní areál, nevíme jestli kryté)
+// "outdoor" – venkovní kurt
+function courtKind(tags) {
+  const isIndoor = tags.leisure === 'sports_hall'
+    || tags.indoor === 'yes'
+    || tags.covered === 'yes'
+    || (tags.building !== undefined && tags.building !== 'no');
+  if (isIndoor) return 'hall';
+  if (tags.leisure === 'sports_centre') return 'centre';
+  return 'outdoor';
+}
+
+// Vzdálenost dvou bodů na Zemi v km (Haversinův vzorec)
+function distanceKm(lat1, lon1, lat2, lon2) {
+  if (lat2 == null || lon2 == null) return NaN;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
